@@ -1,0 +1,593 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WiLoR on Kaggle with outputs</title><style>
+:root{--bg:#fff;--fg:#1d2330;--mut:#5b6475;--card:#f5f6f9;--bd:#d9dde6;--src:#eef1f6;--out:#f9fafc;--err:#fff4f2}
+@media(prefers-color-scheme:dark){:root{--bg:#14171d;--fg:#e6e9ef;--mut:#9aa3b2;--card:#1b1f27;--bd:#2d3340;--src:#1f242d;--out:#171b22;--err:#2a1d1c}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:24px 16px 60px}
+h1,h2,h3,h4{margin:.6em 0 .3em} p{margin:.2em 0;color:var(--mut)}
+.md{margin:22px 0 6px} .code{border:1px solid var(--bd);border-radius:8px;background:var(--card);margin:6px 0 14px;overflow:hidden}
+.lbl{font:12px ui-monospace,monospace;color:var(--mut);padding:6px 10px 0}
+pre{margin:0;padding:10px 12px;font:12.5px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+.src{background:var(--src)} .out{background:var(--out);border-top:1px solid var(--bd);max-height:420px;overflow:auto}
+.err{background:var(--err);border-top:1px solid var(--bd);max-height:200px;overflow:auto}
+</style></head><body><main><section class="md"><h1>WiLoR on Kaggle (Option 2)</h1>
+<p>Run the cells **one at a time, top to bottom**. Before starting: right panel -&gt; Accelerator = **GPU T4 x2** (or P100), Internet = **On**, and **Add Input** for your 3 private datasets (bone-assets, bone-test, bone-prep).</p>
+<p>If a cell shows a red error, copy the whole error and send it; do not skip ahead.</p></section><section class="md"><h2>Cell 1: find your files</h2></section><section class="code"><div class="lbl">In [1]</div><pre class="src">import os, glob, subprocess
+def sh(cmd): get_ipython().system(cmd)
+# unzip anything that was uploaded as .zip
+os.makedirs(&quot;/kaggle/working/unz&quot;, exist_ok=True)
+for z in glob.glob(&quot;/kaggle/input/**/*.zip&quot;, recursive=True):
+    sh(f&#x27;unzip -q -n &quot;{z}&quot; -d /kaggle/working/unz&#x27;)
+def find(name):
+    hits = glob.glob(f&quot;/kaggle/input/**/{name}&quot;, recursive=True) + glob.glob(f&quot;/kaggle/working/unz/**/{name}&quot;, recursive=True)
+    assert hits, f&quot;cannot find {name}. Did you click Add Input for all 3 datasets?&quot;
+    return hits[0]
+MANO = find(&quot;MANO_RIGHT.pkl&quot;)
+SRC  = os.path.dirname(find(&quot;common.py&quot;))
+TEST = None
+for n in [&quot;dexycb_test&quot;, &quot;ho3d_test&quot;, &quot;freihand_test&quot;]:
+    h = glob.glob(f&quot;/kaggle/input/**/{n}&quot;, recursive=True) + glob.glob(f&quot;/kaggle/working/unz/**/{n}&quot;, recursive=True)
+    if h:
+        TEST = os.path.dirname(h[0]); break
+assert TEST, &quot;cannot find the test sets (dexycb_test / ho3d_test / freihand_test). Did you add the bone-test dataset?&quot;
+PREP = os.path.dirname(find(&quot;index.json&quot;))
+print(&quot;MANO:&quot;, MANO, &quot;\nsrc :&quot;, SRC, &quot;\ntest:&quot;, TEST, &quot;-&gt;&quot;, os.listdir(TEST), &quot;\nprep:&quot;, PREP)</pre><pre class="out">MANO: /kaggle/input/datasets/aqsanaseer111/bone-assets/bone_assets/MANO_RIGHT.pkl 
+src : /kaggle/input/datasets/aqsanaseer111/bone-assets/bone_assets/src 
+test: /kaggle/input/datasets/aqsanaseer111/bone-test/bone_test -&gt; [&#x27;dexycb_test&#x27;, &#x27;freihand_test&#x27;, &#x27;ho3d_test&#x27;] 
+prep: /kaggle/input/datasets/aqsanaseer111/bone-prep/bone_prep
+</pre></section><section class="md"><h2>Cell 2: install WiLoR (takes about 5 minutes)</h2></section><section class="code"><div class="lbl">In [2]</div><pre class="src">sh(&quot;git clone -q https://github.com/rolpotamias/WiLoR.git /kaggle/working/WiLoR&quot;)
+sh(&#x27;pip install -q smplx==0.1.28 yacs timm einops pytorch-lightning scikit-image ultralytics==8.1.34 pyrender hydra-core pyrootutils rich webdataset tabulate pyyaml &quot;git+https://github.com/mattloper/chumpy&quot;&#x27;)
+sh(&quot;mkdir -p /kaggle/working/WiLoR/pretrained_models /kaggle/working/WiLoR/mano_data&quot;)
+sh(f&quot;cp {MANO} /kaggle/working/WiLoR/mano_data/&quot;)
+sh(f&quot;rm -rf /kaggle/working/src &amp;&amp; cp -r {SRC} /kaggle/working/src&quot;)
+sh(&quot;python /kaggle/working/src/12_download_wilor_assets.py /kaggle/working/WiLoR&quot;)
+sh(&quot;ls -la /kaggle/working/WiLoR/pretrained_models /kaggle/working/WiLoR/mano_data&quot;)</pre><pre class="out">  Installing build dependencies ... done
+  error: subprocess-exited-with-error
+  
+  × Getting requirements to build wheel did not run successfully.
+  │ exit code: 1
+  ╰─&gt; No available output.
+  
+  note: This error originates from a subprocess, and is likely not a problem with pip.
+  Getting requirements to build wheel ... error
+ERROR: Failed to build &#x27;git+https://github.com/mattloper/chumpy&#x27; when getting requirements to build wheel
+downloading detector.pt (big, be patient)
+downloading wilor_final.ckpt (big, be patient)
+done. Now put MANO_RIGHT.pkl in /kaggle/working/WiLoR/mano_data
+/kaggle/working/WiLoR/mano_data:
+total 3744
+drwxr-xr-x 2 root root    4096 Dec  5 11:16 .
+drwxr-xr-x 9 root root    4096 Dec  5 11:16 ..
+-rw-r--r-- 1 root root    1178 Dec  5 11:16 mano_mean_params.npz
+-rw-r--r-- 1 root root 3821356 Dec  5 11:16 MANO_RIGHT.pkl
+
+/kaggle/working/WiLoR/pretrained_models:
+total 2557220
+drwxr-xr-x 2 root root       4096 Dec  5 11:16 .
+drwxr-xr-x 9 root root       4096 Dec  5 11:16 ..
+-rw-r--r-- 1 root root       1893 Dec  5 11:16 dataset_config.yaml
+-rw-r--r-- 1 root root   53582271 Dec  5 11:16 detector.pt
+-rw-r--r-- 1 root root       2228 Dec  5 11:16 model_config.yaml
+-rw-r--r-- 1 root root 2564989533 Dec  5 11:16 wilor_final.ckpt
+</pre></section><section class="code"><div class="lbl">In [3]</div><pre class="src">!pip install -q --no-build-isolation &quot;setuptools&lt;70&quot; wheel
+!pip install -q --no-build-isolation git+https://github.com/mattloper/chumpy
+!pip install -q smplx==0.1.28 pytorch-lightning yacs timm einops ultralytics scikit-image opencv-python-headless pyrender trimesh webdataset hydra-core dill pandas
+import numpy as np
+for n in [&quot;bool&quot;,&quot;int&quot;,&quot;float&quot;,&quot;complex&quot;,&quot;object&quot;,&quot;unicode&quot;,&quot;str&quot;]:
+    if not hasattr(np, n): setattr(np, n, getattr(__builtins__, n if n!=&quot;unicode&quot; else &quot;str&quot;, object))
+import chumpy; print(&quot;chumpy OK&quot;, chumpy.__version__)</pre><pre class="out">ERROR: pip&#x27;s dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+grpcio-tools 1.85.1 requires setuptools&gt;=77.0.1, but you have setuptools 69.5.1 which is incompatible.
+  Preparing metadata (pyproject.toml) ... done
+  Building wheel for chumpy (pyproject.toml) ... done
+  Installing build dependencies ... done
+  Getting requirements to build wheel ... done
+  Preparing metadata (pyproject.toml) ... done
+  Installing build dependencies ... done
+  Getting requirements to build wheel ... done
+  Preparing metadata (pyproject.toml) ... done
+  Building wheel for PyOpenGL (pyproject.toml) ... done
+  Building wheel for antlr4-python3-runtime (pyproject.toml) ... done
+</pre><pre class="err">/tmp/ipykernel_49/1178423491.py:6: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, n): setattr(np, n, getattr(__builtins__, n if n!=&quot;unicode&quot; else &quot;str&quot;, object))
+/tmp/ipykernel_49/1178423491.py:6: FutureWarning: In the future `np.str` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, n): setattr(np, n, getattr(__builtins__, n if n!=&quot;unicode&quot; else &quot;str&quot;, object))
+</pre><pre class="out">chumpy OK 0.71
+</pre></section><section class="md"><h2>Cell 3: pretrained WiLoR on all test sets (this is the &#x27;WiLoR&#x27; row of your table)</h2></section><section class="code"><div class="lbl">In [4]</div><pre class="src">for s in S:
+    sh(f&quot;cd /kaggle/working/src &amp;&amp; python 10_wilor_infer.py --wilor_dir /kaggle/working/WiLoR --data {TEST}/{s} --name wilor&quot;)
+print(&quot;done:&quot;, S)</pre><pre class="out">/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.str` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/usr/local/lib/python3.13/dist-packages/timm/models/layers/__init__.py:49: FutureWarning: Importing from timm.models.layers is deprecated, please import via timm.layers
+  warnings.warn(f&quot;Importing from {__name__} is deprecated, please import via timm.layers&quot;, FutureWarning)
+/usr/local/lib/python3.13/dist-packages/lightning_fabric/utilities/cloud_io.py:73: Environment variable TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD detected, since the`weights_only` argument was not explicitly passed to `torch.load`, forcing weights_only=False.
+Lightning automatically upgraded your loaded checkpoint from v1.8.1 to v2.6.6. To apply the upgrade to your files permanently, run `python -m pytorch_lightning.utilities.upgrade_checkpoint pretrained_models/wilor_final.ckpt`
+WARNING: You are using a MANO model, with only 10 shape coefficients.
+  0%|                                                    | 0/40 [00:00&lt;?, ?it/s]/kaggle/working/WiLoR/wilor/utils/geometry.py:61: UserWarning: Using torch.cross without specifying the dim arg is deprecated.
+Please either pass the dim explicitly or simply use torch.linalg.cross.
+The default value of dim will change to agree with that of linalg.cross in a future release. (Triggered internally at /pytorch/aten/src/ATen/native/Cross.cpp:63.)
+  b3 = torch.cross(b1, b2)
+100%|███████████████████████████████████████████| 40/40 [06:43&lt;00:00, 10.09s/it]
+saved to /kaggle/working/results/preds/wilor and /kaggle/working/results/preds/wilor_medbeta
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.str` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/usr/local/lib/python3.13/dist-packages/timm/models/layers/__init__.py:49: FutureWarning: Importing from timm.models.layers is deprecated, please import via timm.layers
+  warnings.warn(f&quot;Importing from {__name__} is deprecated, please import via timm.layers&quot;, FutureWarning)
+/usr/local/lib/python3.13/dist-packages/lightning_fabric/utilities/cloud_io.py:73: Environment variable TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD detected, since the`weights_only` argument was not explicitly passed to `torch.load`, forcing weights_only=False.
+Lightning automatically upgraded your loaded checkpoint from v1.8.1 to v2.6.6. To apply the upgrade to your files permanently, run `python -m pytorch_lightning.utilities.upgrade_checkpoint pretrained_models/wilor_final.ckpt`
+WARNING: You are using a MANO model, with only 10 shape coefficients.
+  0%|                                                    | 0/13 [00:00&lt;?, ?it/s]/kaggle/working/WiLoR/wilor/utils/geometry.py:61: UserWarning: Using torch.cross without specifying the dim arg is deprecated.
+Please either pass the dim explicitly or simply use torch.linalg.cross.
+The default value of dim will change to agree with that of linalg.cross in a future release. (Triggered internally at /pytorch/aten/src/ATen/native/Cross.cpp:63.)
+  b3 = torch.cross(b1, b2)
+100%|███████████████████████████████████████████| 13/13 [10:07&lt;00:00, 46.76s/it]
+saved to /kaggle/working/results/preds/wilor and /kaggle/working/results/preds/wilor_medbeta
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.str` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/usr/local/lib/python3.13/dist-packages/timm/models/layers/__init__.py:49: FutureWarning: Importing from timm.models.layers is deprecated, please import via timm.layers
+  warnings.warn(f&quot;Importing from {__name__} is deprecated, please import via timm.layers&quot;, FutureWarning)
+/usr/local/lib/python3.13/dist-packages/lightning_fabric/utilities/cloud_io.py:73: Environment variable TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD detected, since the`weights_only` argument was not explicitly passed to `torch.load`, forcing weights_only=False.
+Lightning automatically upgraded your loaded checkpoint from v1.8.1 to v2.6.6. To apply the upgrade to your files permanently, run `python -m pytorch_lightning.utilities.upgrade_checkpoint pretrained_models/wilor_final.ckpt`
+WARNING: You are using a MANO model, with only 10 shape coefficients.
+  0%|                                                     | 0/1 [00:00&lt;?, ?it/s]/kaggle/working/WiLoR/wilor/utils/geometry.py:61: UserWarning: Using torch.cross without specifying the dim arg is deprecated.
+Please either pass the dim explicitly or simply use torch.linalg.cross.
+The default value of dim will change to agree with that of linalg.cross in a future release. (Triggered internally at /pytorch/aten/src/ATen/native/Cross.cpp:63.)
+  b3 = torch.cross(b1, b2)
+100%|████████████████████████████████████████████| 1/1 [10:36&lt;00:00, 636.71s/it]
+saved to /kaggle/working/results/preds/wilor and /kaggle/working/results/preds/wilor_medbeta
+done: [&#x27;dexycb_test&#x27;, &#x27;ho3d_test&#x27;, &#x27;freihand_test&#x27;]
+</pre></section><section class="md"><h2>Cell 4:  Check the pretrained WiLoR accuracy and save the tables (DexYCB, HO3D, FreiHAND)</h2></section><section class="code"><div class="lbl">In [5]</div><pre class="src">import glob, os
+os.makedirs(&quot;/kaggle/working/results/tables&quot;, exist_ok=True)
+T = glob.glob(&quot;/kaggle/input/**/bone_test&quot;, recursive=True)[0]
+for ds in [&quot;dexycb_test&quot;, &quot;ho3d_test&quot;]:
+    print(&quot;=====&quot;, ds)
+    !python /kaggle/working/src/05_evaluate.py --data {T}/{ds} --methods wilor wilor_medbeta --tag kaggle_{ds}
+print(&quot;===== freihand_test&quot;)
+!python /kaggle/working/src/05c_evaluate_stills.py --data {T}/freihand_test --methods wilor</pre><pre class="out">===== dexycb_test
+
+40 sequences, same frames for every method:
+
+               bone_std_mm  bone_len_err_mm  mpjpe_mm  pa_mpjpe_mm  accel_err_mm  detected_pct
+method                                                                                        
+wilor                 0.18             0.74     10.51         5.15          6.12         98.19
+wilor_medbeta         0.07             0.73     10.52         5.15          6.12         98.19
+
+Saved in results/tables/
+===== ho3d_test
+
+13 sequences, same frames for every method:
+
+               bone_std_mm  bone_len_err_mm  mpjpe_mm  pa_mpjpe_mm  accel_err_mm  detected_pct
+method                                                                                        
+wilor                 0.39             0.96     14.28         7.21          3.27         98.41
+wilor_medbeta         0.03             1.00     14.27         7.21          3.15         98.41
+
+Saved in results/tables/
+===== freihand_test
+
+Still-image check on 3957 FreiHAND images that every method found:
+
+       mpjpe_mm  pa_mpjpe_mm  bone_len_err_mm  detected_pct
+wilor     11.67         5.69              2.7         99.92
+</pre></section><section class="md"><h2>Cell 5: the real fine-tuning (hours). Loss lines appear every 20 steps</h2></section><section class="code"><div class="lbl">In [6]</div><pre class="src">sh(f&quot;cd /kaggle/working/src &amp;&amp; python 11_finetune_wilor.py --wilor_dir /kaggle/working/WiLoR --prep {PREP} --out /kaggle/working/ckpt --epochs 3&quot;)</pre><pre class="out">/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.str` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/usr/local/lib/python3.13/dist-packages/timm/models/layers/__init__.py:49: FutureWarning: Importing from timm.models.layers is deprecated, please import via timm.layers
+  warnings.warn(f&quot;Importing from {__name__} is deprecated, please import via timm.layers&quot;, FutureWarning)
+/usr/local/lib/python3.13/dist-packages/lightning_fabric/utilities/cloud_io.py:73: Environment variable TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD detected, since the`weights_only` argument was not explicitly passed to `torch.load`, forcing weights_only=False.
+Lightning automatically upgraded your loaded checkpoint from v1.8.1 to v2.6.6. To apply the upgrade to your files permanently, run `python -m pytorch_lightning.utilities.upgrade_checkpoint pretrained_models/wilor_final.ckpt`
+WARNING: You are using a MANO model, with only 10 shape coefficients.
+4011 training clips, 211 validation clips
+training 87.1M parameters
+/kaggle/working/WiLoR/wilor/utils/geometry.py:61: UserWarning: Using torch.cross without specifying the dim arg is deprecated.
+Please either pass the dim explicitly or simply use torch.linalg.cross.
+The default value of dim will change to agree with that of linalg.cross in a future release. (Triggered internally at /pytorch/aten/src/ATen/native/Cross.cpp:63.)
+  b3 = torch.cross(b1, b2)
+ep 0 step 20 loss 8.53 joint 5.37 bone 0.12 acc 6.10 ang 0.00
+ep 0 step 40 loss 5.71 joint 3.07 bone 0.05 acc 5.17 ang 0.00
+ep 0 step 60 loss 5.31 joint 2.96 bone 0.07 acc 4.56 ang 0.00
+ep 0 step 80 loss 2.35 joint 2.01 bone 0.01 acc 0.64 ang 0.00
+ep 0 step 100 loss 3.73 joint 2.62 bone 0.02 acc 2.18 ang 0.00
+ep 0 step 120 loss 2.39 joint 1.78 bone 0.00 acc 1.21 ang 0.00
+ep 0 step 140 loss 2.50 joint 1.74 bone 0.01 acc 1.51 ang 0.00
+ep 0 step 160 loss 2.89 joint 1.95 bone 0.05 acc 1.78 ang 0.00
+ep 0 step 180 loss 2.45 joint 1.88 bone 0.01 acc 1.11 ang 0.00
+ep 0 step 200 loss 2.54 joint 2.54 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 220 loss 2.52 joint 1.64 bone 0.01 acc 1.74 ang 0.00
+ep 0 step 240 loss 2.40 joint 1.56 bone 0.01 acc 1.66 ang 0.00
+ep 0 step 260 loss 2.59 joint 2.06 bone 0.01 acc 1.04 ang 0.00
+ep 0 step 280 loss 2.57 joint 1.84 bone 0.01 acc 1.43 ang 0.00
+ep 0 step 300 loss 3.12 joint 2.50 bone 0.02 acc 1.21 ang 0.00
+ep 0 step 320 loss 2.12 joint 2.12 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 340 loss 4.94 joint 2.69 bone 0.01 acc 4.47 ang 0.00
+ep 0 step 360 loss 5.15 joint 2.91 bone 0.13 acc 4.22 ang 0.00
+ep 0 step 380 loss 1.77 joint 1.77 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 400 loss 1.84 joint 1.84 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 420 loss 2.63 joint 1.85 bone 0.01 acc 1.57 ang 0.00
+ep 0 step 440 loss 3.26 joint 2.19 bone 0.02 acc 2.09 ang 0.00
+ep 0 step 460 loss 2.04 joint 1.55 bone 0.01 acc 0.96 ang 0.00
+ep 0 step 480 loss 1.94 joint 1.20 bone 0.01 acc 1.45 ang 0.00
+ep 0 step 500 loss 1.84 joint 1.26 bone 0.01 acc 1.12 ang 0.00
+ep 0 step 520 loss 2.19 joint 1.25 bone 0.02 acc 1.86 ang 0.00
+ep 0 step 540 loss 4.52 joint 3.09 bone 0.10 acc 2.66 ang 0.00
+ep 0 step 560 loss 3.06 joint 1.90 bone 0.01 acc 2.28 ang 0.00
+ep 0 step 580 loss 1.77 joint 1.38 bone 0.01 acc 0.76 ang 0.00
+ep 0 step 600 loss 3.03 joint 1.88 bone 0.01 acc 2.28 ang 0.00
+ep 0 step 620 loss 2.13 joint 2.13 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 640 loss 3.83 joint 2.01 bone 0.07 acc 3.49 ang 0.00
+ep 0 step 660 loss 2.52 joint 1.89 bone 0.02 acc 1.22 ang 0.00
+ep 0 step 680 loss 5.86 joint 2.51 bone 0.06 acc 6.57 ang 0.01
+ep 0 step 700 loss 3.93 joint 2.47 bone 0.05 acc 2.82 ang 0.00
+ep 0 step 720 loss 4.04 joint 3.15 bone 0.02 acc 1.75 ang 0.00
+ep 0 step 740 loss 2.00 joint 2.00 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 760 loss 2.95 joint 2.11 bone 0.03 acc 1.62 ang 0.00
+ep 0 step 780 loss 6.69 joint 3.07 bone 0.01 acc 7.22 ang 0.00
+ep 0 step 800 loss 2.07 joint 1.48 bone 0.01 acc 1.15 ang 0.00
+ep 0 step 820 loss 4.00 joint 2.66 bone 0.09 acc 2.51 ang 0.00
+ep 0 step 840 loss 4.74 joint 2.83 bone 0.05 acc 3.71 ang 0.00
+ep 0 step 860 loss 1.98 joint 1.46 bone 0.01 acc 1.02 ang 0.00
+ep 0 step 880 loss 3.99 joint 2.42 bone 0.05 acc 3.03 ang 0.00
+ep 0 step 900 loss 2.39 joint 1.29 bone 0.01 acc 2.18 ang 0.00
+ep 0 step 920 loss 2.11 joint 1.36 bone 0.02 acc 1.48 ang 0.00
+ep 0 step 940 loss 3.75 joint 2.50 bone 0.02 acc 2.46 ang 0.00
+ep 0 step 960 loss 2.75 joint 1.52 bone 0.01 acc 2.43 ang 0.00
+ep 0 step 980 loss 2.08 joint 2.08 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 1000 loss 2.72 joint 1.92 bone 0.03 acc 1.53 ang 0.00
+ep 0 step 1020 loss 2.78 joint 1.99 bone 0.01 acc 1.56 ang 0.00
+ep 0 step 1040 loss 2.16 joint 1.60 bone 0.01 acc 1.07 ang 0.00
+ep 0 step 1060 loss 6.11 joint 4.01 bone 0.06 acc 4.08 ang 0.00
+ep 0 step 1080 loss 6.23 joint 2.69 bone 0.07 acc 6.92 ang 0.00
+ep 0 step 1100 loss 2.35 joint 2.35 bone 0.00 acc 0.00 ang 0.04
+ep 0 step 1120 loss 2.29 joint 1.69 bone 0.01 acc 1.19 ang 0.00
+ep 0 step 1140 loss 2.08 joint 2.08 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 1160 loss 2.07 joint 1.47 bone 0.02 acc 1.16 ang 0.00
+ep 0 step 1180 loss 1.96 joint 1.96 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 1200 loss 5.40 joint 3.50 bone 0.03 acc 3.74 ang 0.00
+ep 0 step 1220 loss 3.24 joint 1.53 bone 0.01 acc 3.40 ang 0.00
+ep 0 step 1240 loss 2.48 joint 1.50 bone 0.02 acc 1.92 ang 0.00
+ep 0 step 1260 loss 2.60 joint 1.85 bone 0.01 acc 1.49 ang 0.00
+ep 0 step 1280 loss 1.62 joint 1.62 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 1300 loss 2.15 joint 1.26 bone 0.01 acc 1.77 ang 0.00
+ep 0 step 1320 loss 2.76 joint 1.69 bone 0.01 acc 2.12 ang 0.00
+ep 0 step 1340 loss 5.60 joint 3.96 bone 0.06 acc 3.16 ang 0.00
+ep 0 step 1360 loss 2.05 joint 1.35 bone 0.02 acc 1.36 ang 0.00
+ep 0 step 1380 loss 4.49 joint 2.18 bone 0.02 acc 4.57 ang 0.00
+ep 0 step 1400 loss 2.49 joint 1.79 bone 0.01 acc 1.38 ang 0.00
+ep 0 step 1420 loss 2.12 joint 1.17 bone 0.01 acc 1.87 ang 0.00
+ep 0 step 1440 loss 3.06 joint 1.95 bone 0.03 acc 2.15 ang 0.00
+ep 0 step 1460 loss 2.90 joint 2.16 bone 0.03 acc 1.43 ang 0.00
+ep 0 step 1480 loss 2.59 joint 1.79 bone 0.02 acc 1.57 ang 0.00
+ep 0 step 1500 loss 2.15 joint 1.25 bone 0.01 acc 1.78 ang 0.00
+ep 0 step 1520 loss 1.98 joint 1.57 bone 0.01 acc 0.80 ang 0.00
+ep 0 step 1540 loss 3.01 joint 1.88 bone 0.03 acc 2.20 ang 0.00
+ep 0 step 1560 loss 2.16 joint 2.16 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 1580 loss 2.37 joint 1.66 bone 0.01 acc 1.40 ang 0.00
+ep 0 step 1600 loss 3.59 joint 2.01 bone 0.05 acc 3.06 ang 0.00
+ep 0 step 1620 loss 2.34 joint 1.77 bone 0.01 acc 1.13 ang 0.00
+ep 0 step 1640 loss 3.12 joint 2.07 bone 0.05 acc 1.99 ang 0.00
+ep 0 step 1660 loss 3.28 joint 2.36 bone 0.02 acc 1.81 ang 0.00
+ep 0 step 1680 loss 2.35 joint 1.21 bone 0.01 acc 2.27 ang 0.00
+ep 0 step 1700 loss 2.53 joint 2.53 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 1720 loss 2.64 joint 1.91 bone 0.01 acc 1.45 ang 0.00
+ep 0 step 1740 loss 2.19 joint 2.19 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 1760 loss 2.33 joint 1.65 bone 0.01 acc 1.34 ang 0.00
+ep 0 step 1780 loss 3.50 joint 2.26 bone 0.03 acc 2.41 ang 0.00
+ep 0 step 1800 loss 2.51 joint 1.56 bone 0.01 acc 1.88 ang 0.00
+ep 0 step 1820 loss 2.02 joint 1.52 bone 0.01 acc 0.99 ang 0.01
+ep 0 step 1840 loss 3.85 joint 2.48 bone 0.03 acc 2.67 ang 0.00
+ep 0 step 1860 loss 2.80 joint 1.69 bone 0.02 acc 2.20 ang 0.00
+ep 0 step 1880 loss 2.74 joint 1.79 bone 0.01 acc 1.87 ang 0.00
+ep 0 step 1900 loss 5.06 joint 3.02 bone 0.09 acc 3.89 ang 0.00
+ep 0 step 1920 loss 1.85 joint 1.85 bone 0.00 acc 0.00 ang 0.00
+ep 0 step 1940 loss 2.94 joint 1.59 bone 0.01 acc 2.67 ang 0.00
+ep 0 step 1960 loss 5.89 joint 3.63 bone 0.05 acc 4.41 ang 0.00
+ep 0 step 1980 loss 2.79 joint 2.15 bone 0.01 acc 1.25 ang 0.00
+ep 0 step 2000 loss 1.99 joint 1.99 bone 0.00 acc 0.00 ang 0.00
+== epoch 0 validation: {&#x27;joint&#x27;: 1.99, &#x27;bone&#x27;: 0.02, &#x27;acc&#x27;: 1.93, &#x27;ang&#x27;: 0.0}
+ep 1 step 2020 loss 3.99 joint 2.76 bone 0.01 acc 2.46 ang 0.00
+ep 1 step 2040 loss 2.23 joint 2.23 bone 0.00 acc 0.00 ang 0.00
+ep 1 step 2060 loss 2.72 joint 1.92 bone 0.03 acc 1.53 ang 0.03
+ep 1 step 2080 loss 2.40 joint 1.63 bone 0.02 acc 1.49 ang 0.00
+ep 1 step 2100 loss 3.72 joint 1.95 bone 0.03 acc 3.47 ang 0.00
+ep 1 step 2120 loss 2.34 joint 1.47 bone 0.01 acc 1.70 ang 0.00
+ep 1 step 2140 loss 2.05 joint 1.25 bone 0.01 acc 1.58 ang 0.00
+ep 1 step 2160 loss 3.80 joint 2.54 bone 0.02 acc 2.49 ang 0.00
+ep 1 step 2180 loss 4.06 joint 2.44 bone 0.04 acc 3.16 ang 0.00
+ep 1 step 2200 loss 1.93 joint 1.93 bone 0.00 acc 0.00 ang 0.00
+ep 1 step 2220 loss 9.39 joint 4.09 bone 0.28 acc 10.02 ang 0.04
+ep 1 step 2240 loss 2.05 joint 1.57 bone 0.01 acc 0.92 ang 0.00
+ep 1 step 2260 loss 1.91 joint 1.47 bone 0.01 acc 0.85 ang 0.00
+ep 1 step 2280 loss 2.23 joint 1.48 bone 0.01 acc 1.48 ang 0.00
+ep 1 step 2300 loss 4.42 joint 2.75 bone 0.08 acc 3.17 ang 0.00
+ep 1 step 2320 loss 2.23 joint 1.25 bone 0.01 acc 1.94 ang 0.00
+ep 1 step 2340 loss 4.82 joint 2.34 bone 0.10 acc 4.76 ang 0.00
+ep 1 step 2360 loss 3.78 joint 2.32 bone 0.05 acc 2.83 ang 0.00
+ep 1 step 2380 loss 2.10 joint 1.58 bone 0.01 acc 1.04 ang 0.00
+ep 1 step 2400 loss 4.56 joint 2.33 bone 0.04 acc 4.38 ang 0.00
+ep 1 step 2420 loss 5.48 joint 3.06 bone 0.06 acc 4.74 ang 0.00
+ep 1 step 2440 loss 1.81 joint 1.35 bone 0.01 acc 0.90 ang 0.00
+ep 1 step 2460 loss 1.84 joint 1.15 bone 0.00 acc 1.37 ang 0.00
+ep 1 step 2480 loss 5.29 joint 2.26 bone 0.02 acc 6.02 ang 0.00
+ep 1 step 2500 loss 7.66 joint 4.42 bone 0.13 acc 6.23 ang 0.00
+ep 1 step 2520 loss 1.89 joint 1.89 bone 0.00 acc 0.00 ang 0.00
+ep 1 step 2540 loss 2.91 joint 2.45 bone 0.01 acc 0.90 ang 0.00
+ep 1 step 2560 loss 2.21 joint 2.21 bone 0.00 acc 0.00 ang 0.03
+ep 1 step 2580 loss 2.51 joint 1.49 bone 0.01 acc 2.02 ang 0.00
+ep 1 step 2600 loss 3.22 joint 1.82 bone 0.02 acc 2.75 ang 0.00
+ep 1 step 2620 loss 2.73 joint 1.92 bone 0.01 acc 1.59 ang 0.00
+ep 1 step 2640 loss 7.32 joint 2.53 bone 0.03 acc 9.53 ang 0.00
+ep 1 step 2660 loss 2.26 joint 2.26 bone 0.00 acc 0.00 ang 0.00
+ep 1 step 2680 loss 5.59 joint 3.17 bone 0.05 acc 4.72 ang 0.00
+ep 1 step 2700 loss 2.10 joint 1.62 bone 0.02 acc 0.92 ang 0.00
+ep 1 step 2720 loss 3.11 joint 2.15 bone 0.02 acc 1.88 ang 0.00
+ep 1 step 2740 loss 2.01 joint 2.01 bone 0.00 acc 0.00 ang 0.00
+ep 1 step 2760 loss 2.26 joint 1.40 bone 0.02 acc 1.68 ang 0.00
+ep 1 step 2780 loss 3.85 joint 2.30 bone 0.03 acc 3.02 ang 0.00
+ep 1 step 2800 loss 1.95 joint 1.95 bone 0.00 acc 0.00 ang 0.00
+ep 1 step 2820 loss 2.75 joint 1.88 bone 0.01 acc 1.71 ang 0.00
+ep 1 step 2840 loss 2.05 joint 1.38 bone 0.01 acc 1.33 ang 0.00
+ep 1 step 2860 loss 5.30 joint 3.25 bone 0.03 acc 4.04 ang 0.00
+ep 1 step 2880 loss 2.40 joint 1.47 bone 0.02 acc 1.84 ang 0.00
+ep 1 step 2900 loss 2.13 joint 1.65 bone 0.02 acc 0.93 ang 0.00
+ep 1 step 2920 loss 1.99 joint 1.99 bone 0.00 acc 0.00 ang 0.00
+ep 1 step 2940 loss 2.36 joint 1.23 bone 0.02 acc 2.23 ang 0.00
+ep 1 step 2960 loss 2.93 joint 1.59 bone 0.02 acc 2.65 ang 0.00
+ep 1 step 2980 loss 4.81 joint 2.65 bone 0.08 acc 4.17 ang 0.00
+ep 1 step 3000 loss 2.73 joint 1.86 bone 0.02 acc 1.69 ang 0.00
+ep 1 step 3020 loss 8.23 joint 3.75 bone 0.04 acc 8.88 ang 0.00
+ep 1 step 3040 loss 2.53 joint 2.18 bone 0.01 acc 0.68 ang 0.00
+ep 1 step 3060 loss 4.40 joint 2.44 bone 0.06 acc 3.82 ang 0.00
+ep 1 step 3080 loss 5.08 joint 2.30 bone 0.09 acc 5.38 ang 0.00
+ep 1 step 3100 loss 2.29 joint 1.34 bone 0.01 acc 1.88 ang 0.00
+ep 1 step 3120 loss 2.27 joint 1.72 bone 0.02 acc 1.08 ang 0.00
+ep 1 step 3140 loss 2.89 joint 1.97 bone 0.02 acc 1.81 ang 0.00
+ep 1 step 3160 loss 1.91 joint 1.91 bone 0.00 acc 0.00 ang 0.00
+ep 1 step 3180 loss 2.42 joint 1.67 bone 0.01 acc 1.49 ang 0.00
+ep 1 step 3200 loss 4.16 joint 2.46 bone 0.03 acc 3.35 ang 0.00
+ep 1 step 3220 loss 2.91 joint 1.98 bone 0.01 acc 1.83 ang 0.00
+ep 1 step 3240 loss 2.66 joint 2.23 bone 0.02 acc 0.82 ang 0.00
+ep 1 step 3260 loss 3.69 joint 2.24 bone 0.02 acc 2.85 ang 0.00
+ep 1 step 3280 loss 2.18 joint 1.51 bone 0.02 acc 1.30 ang 0.00
+ep 1 step 3300 loss 3.95 joint 2.05 bone 0.04 acc 3.73 ang 0.00
+ep 1 step 3320 loss 2.36 joint 1.47 bone 0.01 acc 1.75 ang 0.01
+ep 1 step 3340 loss 4.11 joint 1.62 bone 0.03 acc 4.93 ang 0.00
+ep 1 step 3360 loss 3.32 joint 2.22 bone 0.02 acc 2.14 ang 0.00
+ep 1 step 3380 loss 2.51 joint 1.49 bone 0.01 acc 2.03 ang 0.00
+ep 1 step 3400 loss 4.02 joint 2.34 bone 0.06 acc 3.25 ang 0.00
+ep 1 step 3420 loss 2.24 joint 1.38 bone 0.01 acc 1.72 ang 0.00
+ep 1 step 3440 loss 2.57 joint 1.84 bone 0.01 acc 1.43 ang 0.00
+ep 1 step 3460 loss 2.26 joint 1.66 bone 0.03 acc 1.15 ang 0.00
+ep 1 step 3480 loss 3.24 joint 2.00 bone 0.03 acc 2.43 ang 0.00
+ep 1 step 3500 loss 7.68 joint 3.50 bone 0.07 acc 8.22 ang 0.00
+ep 1 step 3520 loss 3.43 joint 2.05 bone 0.03 acc 2.70 ang 0.00
+ep 1 step 3540 loss 1.97 joint 1.28 bone 0.01 acc 1.36 ang 0.00
+ep 1 step 3560 loss 2.74 joint 2.10 bone 0.02 acc 1.24 ang 0.00
+ep 1 step 3580 loss 3.55 joint 1.90 bone 0.06 acc 3.18 ang 0.00
+ep 1 step 3600 loss 2.62 joint 1.83 bone 0.02 acc 1.53 ang 0.00
+ep 1 step 3620 loss 2.03 joint 1.35 bone 0.01 acc 1.36 ang 0.00
+ep 1 step 3640 loss 2.25 joint 1.65 bone 0.03 acc 1.13 ang 0.00
+ep 1 step 3660 loss 2.10 joint 1.14 bone 0.01 acc 1.89 ang 0.00
+ep 1 step 3680 loss 2.10 joint 2.10 bone 0.00 acc 0.00 ang 0.00
+ep 1 step 3700 loss 3.02 joint 2.19 bone 0.01 acc 1.63 ang 0.00
+ep 1 step 3720 loss 5.32 joint 2.65 bone 0.05 acc 5.24 ang 0.00
+ep 1 step 3740 loss 2.47 joint 1.70 bone 0.01 acc 1.52 ang 0.00
+ep 1 step 3760 loss 2.47 joint 1.54 bone 0.01 acc 1.85 ang 0.00
+ep 1 step 3780 loss 1.76 joint 1.21 bone 0.02 acc 1.06 ang 0.00
+ep 1 step 3800 loss 4.31 joint 2.25 bone 0.08 acc 3.96 ang 0.00
+ep 1 step 3820 loss 2.91 joint 1.76 bone 0.01 acc 2.28 ang 0.00
+ep 1 step 3840 loss 2.39 joint 1.37 bone 0.01 acc 2.03 ang 0.00
+ep 1 step 3860 loss 2.26 joint 1.73 bone 0.01 acc 1.04 ang 0.00
+ep 1 step 3880 loss 4.13 joint 2.59 bone 0.05 acc 2.97 ang 0.00
+ep 1 step 3900 loss 7.76 joint 3.64 bone 0.04 acc 8.17 ang 0.00
+ep 1 step 3920 loss 3.40 joint 2.53 bone 0.02 acc 1.70 ang 0.00
+ep 1 step 3940 loss 1.94 joint 1.34 bone 0.01 acc 1.18 ang 0.00
+ep 1 step 3960 loss 6.52 joint 2.94 bone 0.04 acc 7.08 ang 0.00
+ep 1 step 3980 loss 1.93 joint 1.93 bone 0.00 acc 0.00 ang 0.00
+ep 1 step 4000 loss 1.90 joint 1.35 bone 0.01 acc 1.08 ang 0.00
+== epoch 1 validation: {&#x27;joint&#x27;: 1.94, &#x27;bone&#x27;: 0.02, &#x27;acc&#x27;: 1.92, &#x27;ang&#x27;: 0.0}
+ep 2 step 4020 loss 2.35 joint 1.64 bone 0.03 acc 1.39 ang 0.00
+ep 2 step 4040 loss 2.28 joint 1.46 bone 0.01 acc 1.62 ang 0.00
+ep 2 step 4060 loss 1.97 joint 1.97 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 4080 loss 2.39 joint 1.64 bone 0.03 acc 1.45 ang 0.00
+ep 2 step 4100 loss 4.16 joint 2.65 bone 0.03 acc 2.94 ang 0.00
+ep 2 step 4120 loss 2.03 joint 1.30 bone 0.01 acc 1.45 ang 0.00
+ep 2 step 4140 loss 4.29 joint 2.34 bone 0.03 acc 3.83 ang 0.00
+ep 2 step 4160 loss 3.25 joint 1.86 bone 0.01 acc 2.75 ang 0.00
+ep 2 step 4180 loss 1.92 joint 1.23 bone 0.01 acc 1.35 ang 0.00
+ep 2 step 4200 loss 3.17 joint 1.88 bone 0.01 acc 2.54 ang 0.00
+ep 2 step 4220 loss 2.75 joint 1.87 bone 0.02 acc 1.72 ang 0.00
+ep 2 step 4240 loss 7.15 joint 2.47 bone 0.27 acc 8.83 ang 0.00
+ep 2 step 4260 loss 3.50 joint 2.03 bone 0.02 acc 2.90 ang 0.00
+ep 2 step 4280 loss 4.83 joint 3.19 bone 0.03 acc 3.22 ang 0.00
+ep 2 step 4300 loss 1.75 joint 1.75 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 4320 loss 2.43 joint 1.84 bone 0.01 acc 1.14 ang 0.00
+ep 2 step 4340 loss 2.05 joint 2.05 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 4360 loss 1.60 joint 1.08 bone 0.02 acc 1.02 ang 0.00
+ep 2 step 4380 loss 2.69 joint 1.74 bone 0.01 acc 1.88 ang 0.00
+ep 2 step 4400 loss 2.32 joint 1.82 bone 0.02 acc 0.95 ang 0.00
+ep 2 step 4420 loss 6.54 joint 3.76 bone 0.06 acc 5.43 ang 0.00
+ep 2 step 4440 loss 2.61 joint 1.49 bone 0.01 acc 2.23 ang 0.00
+ep 2 step 4460 loss 3.04 joint 2.04 bone 0.01 acc 1.98 ang 0.00
+ep 2 step 4480 loss 2.36 joint 1.30 bone 0.01 acc 2.10 ang 0.00
+ep 2 step 4500 loss 2.79 joint 2.04 bone 0.03 acc 1.44 ang 0.00
+ep 2 step 4520 loss 2.27 joint 1.46 bone 0.01 acc 1.61 ang 0.00
+ep 2 step 4540 loss 2.11 joint 2.11 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 4560 loss 3.12 joint 2.23 bone 0.02 acc 1.74 ang 0.00
+ep 2 step 4580 loss 3.36 joint 2.29 bone 0.03 acc 2.07 ang 0.00
+ep 2 step 4600 loss 4.94 joint 2.89 bone 0.04 acc 4.04 ang 0.00
+ep 2 step 4620 loss 2.25 joint 0.99 bone 0.01 acc 2.50 ang 0.00
+ep 2 step 4640 loss 7.99 joint 3.36 bone 0.07 acc 9.13 ang 0.00
+ep 2 step 4660 loss 2.05 joint 2.05 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 4680 loss 2.50 joint 1.90 bone 0.01 acc 1.19 ang 0.00
+ep 2 step 4700 loss 3.14 joint 2.06 bone 0.04 acc 2.08 ang 0.00
+ep 2 step 4720 loss 2.09 joint 1.67 bone 0.01 acc 0.83 ang 0.00
+ep 2 step 4740 loss 4.86 joint 2.52 bone 0.07 acc 4.53 ang 0.00
+ep 2 step 4760 loss 4.16 joint 2.02 bone 0.04 acc 4.18 ang 0.00
+ep 2 step 4780 loss 3.43 joint 1.64 bone 0.02 acc 3.56 ang 0.00
+ep 2 step 4800 loss 3.07 joint 1.91 bone 0.02 acc 2.28 ang 0.00
+ep 2 step 4820 loss 2.22 joint 2.22 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 4840 loss 2.13 joint 1.63 bone 0.01 acc 0.97 ang 0.00
+ep 2 step 4860 loss 2.03 joint 1.33 bone 0.01 acc 1.40 ang 0.00
+ep 2 step 4880 loss 4.77 joint 2.64 bone 0.05 acc 4.16 ang 0.00
+ep 2 step 4900 loss 2.91 joint 1.82 bone 0.03 acc 2.13 ang 0.00
+ep 2 step 4920 loss 6.66 joint 3.22 bone 0.14 acc 6.60 ang 0.00
+ep 2 step 4940 loss 1.88 joint 1.44 bone 0.01 acc 0.86 ang 0.00
+ep 2 step 4960 loss 2.25 joint 1.50 bone 0.02 acc 1.46 ang 0.00
+ep 2 step 4980 loss 2.05 joint 1.37 bone 0.01 acc 1.34 ang 0.00
+ep 2 step 5000 loss 2.46 joint 1.76 bone 0.01 acc 1.38 ang 0.00
+ep 2 step 5020 loss 5.76 joint 2.68 bone 0.04 acc 6.08 ang 0.00
+ep 2 step 5040 loss 3.22 joint 1.97 bone 0.04 acc 2.44 ang 0.00
+ep 2 step 5060 loss 1.75 joint 1.74 bone 0.00 acc 0.00 ang 0.06
+ep 2 step 5080 loss 5.25 joint 2.81 bone 0.07 acc 4.73 ang 0.00
+ep 2 step 5100 loss 2.48 joint 1.41 bone 0.01 acc 2.13 ang 0.00
+ep 2 step 5120 loss 2.16 joint 1.61 bone 0.01 acc 1.07 ang 0.00
+ep 2 step 5140 loss 1.73 joint 1.50 bone 0.01 acc 0.45 ang 0.00
+ep 2 step 5160 loss 3.52 joint 2.26 bone 0.04 acc 2.44 ang 0.00
+ep 2 step 5180 loss 4.20 joint 2.88 bone 0.05 acc 2.54 ang 0.00
+ep 2 step 5200 loss 4.21 joint 2.34 bone 0.03 acc 3.68 ang 0.00
+ep 2 step 5220 loss 4.41 joint 2.19 bone 0.02 acc 4.39 ang 0.00
+ep 2 step 5240 loss 2.42 joint 1.56 bone 0.01 acc 1.68 ang 0.00
+ep 2 step 5260 loss 2.77 joint 2.12 bone 0.06 acc 1.17 ang 0.00
+ep 2 step 5280 loss 5.35 joint 2.81 bone 0.05 acc 4.98 ang 0.00
+ep 2 step 5300 loss 1.95 joint 1.95 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 5320 loss 2.36 joint 1.73 bone 0.01 acc 1.24 ang 0.00
+ep 2 step 5340 loss 3.27 joint 1.79 bone 0.05 acc 2.85 ang 0.00
+ep 2 step 5360 loss 2.46 joint 1.53 bone 0.01 acc 1.86 ang 0.00
+ep 2 step 5380 loss 4.64 joint 2.43 bone 0.06 acc 4.31 ang 0.00
+ep 2 step 5400 loss 3.22 joint 1.80 bone 0.01 acc 2.80 ang 0.00
+ep 2 step 5420 loss 1.91 joint 1.91 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 5440 loss 2.29 joint 1.77 bone 0.01 acc 1.02 ang 0.00
+ep 2 step 5460 loss 2.44 joint 1.69 bone 0.02 acc 1.45 ang 0.00
+ep 2 step 5480 loss 4.28 joint 2.18 bone 0.01 acc 4.17 ang 0.00
+ep 2 step 5500 loss 10.47 joint 3.83 bone 0.11 acc 13.07 ang 0.00
+ep 2 step 5520 loss 2.31 joint 2.31 bone 0.00 acc 0.00 ang 0.04
+ep 2 step 5540 loss 2.09 joint 2.09 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 5560 loss 2.04 joint 1.35 bone 0.02 acc 1.34 ang 0.00
+ep 2 step 5580 loss 2.11 joint 1.64 bone 0.02 acc 0.89 ang 0.00
+ep 2 step 5600 loss 3.39 joint 1.71 bone 0.04 acc 3.29 ang 0.00
+ep 2 step 5620 loss 2.09 joint 2.09 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 5640 loss 2.39 joint 1.74 bone 0.02 acc 1.25 ang 0.00
+ep 2 step 5660 loss 6.47 joint 2.92 bone 0.04 acc 7.03 ang 0.00
+ep 2 step 5680 loss 4.31 joint 2.23 bone 0.05 acc 4.08 ang 0.00
+ep 2 step 5700 loss 6.80 joint 4.30 bone 0.04 acc 4.93 ang 0.00
+ep 2 step 5720 loss 1.81 joint 1.81 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 5740 loss 2.57 joint 1.53 bone 0.02 acc 2.04 ang 0.00
+ep 2 step 5760 loss 4.61 joint 3.67 bone 0.03 acc 1.82 ang 0.00
+ep 2 step 5780 loss 1.72 joint 1.13 bone 0.01 acc 1.17 ang 0.00
+ep 2 step 5800 loss 2.28 joint 2.28 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 5820 loss 1.84 joint 1.84 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 5840 loss 2.08 joint 1.50 bone 0.01 acc 1.15 ang 0.00
+ep 2 step 5860 loss 1.63 joint 1.11 bone 0.01 acc 1.02 ang 0.00
+ep 2 step 5880 loss 2.57 joint 1.81 bone 0.01 acc 1.51 ang 0.00
+ep 2 step 5900 loss 1.86 joint 1.38 bone 0.02 acc 0.92 ang 0.00
+ep 2 step 5920 loss 2.22 joint 1.31 bone 0.01 acc 1.81 ang 0.00
+ep 2 step 5940 loss 2.08 joint 1.22 bone 0.00 acc 1.70 ang 0.00
+ep 2 step 5960 loss 1.50 joint 1.50 bone 0.00 acc 0.00 ang 0.00
+ep 2 step 5980 loss 3.02 joint 2.34 bone 0.02 acc 1.33 ang 0.00
+ep 2 step 6000 loss 4.06 joint 1.79 bone 0.03 acc 4.49 ang 0.00
+== epoch 2 validation: {&#x27;joint&#x27;: 1.96, &#x27;bone&#x27;: 0.02, &#x27;acc&#x27;: 1.91, &#x27;ang&#x27;: 0.0}
+saved /kaggle/working/ckpt/finetuned.pt
+</pre></section><section class="md"><h2>Cell 6: Backup the trained model (copy finetuned.pt so I can download it) </h2></section><section class="code"><div class="lbl">In [7]</div><pre class="src">import shutil, os
+os.makedirs(&quot;/kaggle/working/backup&quot;, exist_ok=True)
+shutil.copy(&quot;/kaggle/working/ckpt/finetuned.pt&quot;, &quot;/kaggle/working/backup/finetuned.pt&quot;)
+print(round(os.path.getsize(&quot;/kaggle/working/backup/finetuned.pt&quot;)/1e6), &quot;MB copied&quot;)</pre><pre class="out">348 MB copied
+</pre></section><section class="md"><h2>Cell 7: fine-tuned WiLoR on all test sets (the &#x27;Option 2&#x27; row of your table)</h2></section><section class="code"><div class="lbl">In [8]</div><pre class="src">S = [s for s in [&quot;dexycb_test&quot;, &quot;ho3d_test&quot;, &quot;freihand_test&quot;] if os.path.exists(f&quot;{TEST}/{s}&quot;)]
+print(&quot;test sets:&quot;, S)
+for s in S:
+    sh(f&quot;cd /kaggle/working/src &amp;&amp; python 10_wilor_infer.py --wilor_dir /kaggle/working/WiLoR --data {TEST}/{s} --name wilor_ft --finetuned /kaggle/working/ckpt/finetuned.pt&quot;)
+print(&quot;done&quot;)</pre><pre class="out">test sets: [&#x27;dexycb_test&#x27;, &#x27;ho3d_test&#x27;, &#x27;freihand_test&#x27;]
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.str` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/usr/local/lib/python3.13/dist-packages/timm/models/layers/__init__.py:49: FutureWarning: Importing from timm.models.layers is deprecated, please import via timm.layers
+  warnings.warn(f&quot;Importing from {__name__} is deprecated, please import via timm.layers&quot;, FutureWarning)
+/usr/local/lib/python3.13/dist-packages/lightning_fabric/utilities/cloud_io.py:73: Environment variable TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD detected, since the`weights_only` argument was not explicitly passed to `torch.load`, forcing weights_only=False.
+Lightning automatically upgraded your loaded checkpoint from v1.8.1 to v2.6.6. To apply the upgrade to your files permanently, run `python -m pytorch_lightning.utilities.upgrade_checkpoint pretrained_models/wilor_final.ckpt`
+WARNING: You are using a MANO model, with only 10 shape coefficients.
+loading fine-tuned weights: [] (empty list = good)
+Creating new Ultralytics Settings v0.0.8 file ✅ 
+View Ultralytics Settings with &#x27;yolo settings&#x27; or at &#x27;/root/.config/Ultralytics/settings.json&#x27;
+Update Settings with &#x27;yolo settings key=value&#x27;, i.e. &#x27;yolo settings runs_dir=path/to/dir&#x27;. For help see https://docs.ultralytics.com/usage/settings
+  0%|                                                    | 0/40 [00:00&lt;?, ?it/s]/kaggle/working/WiLoR/wilor/utils/geometry.py:61: UserWarning: Using torch.cross without specifying the dim arg is deprecated.
+Please either pass the dim explicitly or simply use torch.linalg.cross.
+The default value of dim will change to agree with that of linalg.cross in a future release. (Triggered internally at /pytorch/aten/src/ATen/native/Cross.cpp:63.)
+  b3 = torch.cross(b1, b2)
+100%|███████████████████████████████████████████| 40/40 [10:29&lt;00:00, 15.74s/it]
+saved to /kaggle/working/results/preds/wilor_ft and /kaggle/working/results/preds/wilor_ft_medbeta
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.str` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/usr/local/lib/python3.13/dist-packages/timm/models/layers/__init__.py:49: FutureWarning: Importing from timm.models.layers is deprecated, please import via timm.layers
+  warnings.warn(f&quot;Importing from {__name__} is deprecated, please import via timm.layers&quot;, FutureWarning)
+/usr/local/lib/python3.13/dist-packages/lightning_fabric/utilities/cloud_io.py:73: Environment variable TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD detected, since the`weights_only` argument was not explicitly passed to `torch.load`, forcing weights_only=False.
+Lightning automatically upgraded your loaded checkpoint from v1.8.1 to v2.6.6. To apply the upgrade to your files permanently, run `python -m pytorch_lightning.utilities.upgrade_checkpoint pretrained_models/wilor_final.ckpt`
+WARNING: You are using a MANO model, with only 10 shape coefficients.
+loading fine-tuned weights: [] (empty list = good)
+  0%|                                                    | 0/13 [00:00&lt;?, ?it/s]/kaggle/working/WiLoR/wilor/utils/geometry.py:61: UserWarning: Using torch.cross without specifying the dim arg is deprecated.
+Please either pass the dim explicitly or simply use torch.linalg.cross.
+The default value of dim will change to agree with that of linalg.cross in a future release. (Triggered internally at /pytorch/aten/src/ATen/native/Cross.cpp:63.)
+  b3 = torch.cross(b1, b2)
+100%|███████████████████████████████████████████| 13/13 [15:05&lt;00:00, 69.68s/it]
+saved to /kaggle/working/results/preds/wilor_ft and /kaggle/working/results/preds/wilor_ft_medbeta
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/kaggle/working/src/wilor_env.py:8: FutureWarning: In the future `np.str` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, _n):
+/usr/local/lib/python3.13/dist-packages/timm/models/layers/__init__.py:49: FutureWarning: Importing from timm.models.layers is deprecated, please import via timm.layers
+  warnings.warn(f&quot;Importing from {__name__} is deprecated, please import via timm.layers&quot;, FutureWarning)
+/usr/local/lib/python3.13/dist-packages/lightning_fabric/utilities/cloud_io.py:73: Environment variable TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD detected, since the`weights_only` argument was not explicitly passed to `torch.load`, forcing weights_only=False.
+Lightning automatically upgraded your loaded checkpoint from v1.8.1 to v2.6.6. To apply the upgrade to your files permanently, run `python -m pytorch_lightning.utilities.upgrade_checkpoint pretrained_models/wilor_final.ckpt`
+WARNING: You are using a MANO model, with only 10 shape coefficients.
+loading fine-tuned weights: [] (empty list = good)
+  0%|                                                     | 0/1 [00:00&lt;?, ?it/s]/kaggle/working/WiLoR/wilor/utils/geometry.py:61: UserWarning: Using torch.cross without specifying the dim arg is deprecated.
+Please either pass the dim explicitly or simply use torch.linalg.cross.
+The default value of dim will change to agree with that of linalg.cross in a future release. (Triggered internally at /pytorch/aten/src/ATen/native/Cross.cpp:63.)
+  b3 = torch.cross(b1, b2)
+100%|████████████████████████████████████████████| 1/1 [14:53&lt;00:00, 893.41s/it]
+saved to /kaggle/working/results/preds/wilor_ft and /kaggle/working/results/preds/wilor_ft_medbeta
+done
+</pre></section><section class="md"><h2>Cell 8: Accuracy of the fine-tuned WiLoR (DexYCB, HO3D, FreiHAND) </h2></section><section class="code"><div class="lbl">In [9]</div><pre class="src">
+os.makedirs(&quot;/kaggle/working/results/tables&quot;, exist_ok=True)
+for ds in [&quot;dexycb_test&quot;, &quot;ho3d_test&quot;]:
+    print(&quot;=====&quot;, ds)
+    sh(f&quot;python /kaggle/working/src/05_evaluate.py --data {TEST}/{ds} --methods wilor_ft wilor_ft_medbeta --tag kaggle_ft_{ds}&quot;)
+print(&quot;===== freihand_test&quot;)
+sh(f&quot;python /kaggle/working/src/05c_evaluate_stills.py --data {TEST}/freihand_test --methods wilor_ft&quot;)</pre><pre class="out">===== dexycb_test
+
+40 sequences, same frames for every method:
+
+                  bone_std_mm  bone_len_err_mm  mpjpe_mm  pa_mpjpe_mm  accel_err_mm  detected_pct
+method                                                                                           
+wilor_ft                 0.13             0.68     10.65         4.97          5.92         98.19
+wilor_ft_medbeta         0.05             0.67     10.65         4.97          5.92         98.19
+
+Saved in results/tables/
+===== ho3d_test
+
+13 sequences, same frames for every method:
+
+                  bone_std_mm  bone_len_err_mm  mpjpe_mm  pa_mpjpe_mm  accel_err_mm  detected_pct
+method                                                                                           
+wilor_ft                 0.37             0.98     14.51         7.36          3.23         98.41
+wilor_ft_medbeta         0.02             1.01     14.51         7.36          3.11         98.41
+
+Saved in results/tables/
+===== freihand_test
+
+Still-image check on 3957 FreiHAND images that every method found:
+
+          mpjpe_mm  pa_mpjpe_mm  bone_len_err_mm  detected_pct
+wilor_ft      11.6         5.49             2.59         99.92
+</pre></section><section class="md"><h2>Cell 9: Zip ALL predictions (wilor + wilor_ft) to download </h2></section><section class="code"><div class="lbl">In [10]</div><pre class="src">
+import shutil
+sh(&quot;rm -rf /kaggle/working/results/preds/wilor_check&quot;)
+shutil.make_archive(&quot;/kaggle/working/wilor_results_all&quot;, &quot;zip&quot;, &quot;/kaggle/working/results/preds&quot;)
+sh(&quot;ls -la /kaggle/working/wilor_results_all.zip&quot;)</pre><pre class="out">-rw-r--r-- 1 root root 7722586 Dec  5 15:06 /kaggle/working/wilor_results_all.zip
+</pre></section></main></body></html>

@@ -1,0 +1,10 @@
+{
+  "fx": 621.6652567550819,
+  "fy": 621.6652567550819,
+  "cx": 301.0713829746428,
+  "cy": 236.27729953517786,
+  "width": 640,
+  "height": 480,
+  "residual_px": 11.352960201561059,
+  "source": "from MediaPipe 2D joints vs 3D ground truth"
+}

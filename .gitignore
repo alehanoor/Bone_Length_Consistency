@@ -1,0 +1,26 @@
+# Python / editor files
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.ipynb_checkpoints/
+
+# Datasets and data prepared from them (large, under the dataset owners' licences)
+datasets/
+data/
+
+# Model weights (348 MB each, over GitHub's 100 MB file limit) and MANO files
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+MANO_*.pkl
+
+# Report, slides and their build files
+report_build/
+Report*.pdf
+*.pptx
+
+# Older copy of the README and an empty stray file
+README_Complete_Project.md
+src/python
